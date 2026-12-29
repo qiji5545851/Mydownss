@@ -761,7 +761,7 @@ struct WatchTabView: View {
         NavigationStack {
             VStack(spacing: 12) {
                 HStack {
-                    TextField("输入番号，如 ABC-123", text: $code).textFieldStyle(.roundedBorder).autocapitalization(.characters)
+                    TextField("输入番号，如 ABC-123", text: $code).textFieldStyle(.roundedBorder).autocapitalization(.allCharacters)
                     Button("关注") {
                         let c = code.trimmingCharacters(in: .whitespaces).uppercased()
                         guard !c.isEmpty else { return }
