@@ -5,15 +5,24 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Compile
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Arrange sources
         run: |
-          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          mkdir -p Payload/MyDownloader.app
-          xcrun swiftc -sdk "$SDK" -target arm64-apple-ios16.0 \
-            -parse-as-library -O \
-            MyDownloaderApp.swift ContentView.swift \
-            -o Payload/MyDownloader.app/MyDownloader
-          cp Info.plist Payload/MyDownloader.app/
+          mkdir -p MyDownloader
+          cp MyDownloaderApp.swift ContentView.swift Info.plist AppIcon*.png MyDownloader/ 2>/dev/null || true
+          ls MyDownloader
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build
+        run: |
+          xcodebuild -project MyDownloader.xcodeproj -scheme MyDownloader \
+            -configuration Release -sdk iphoneos \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/MyDownloader.app Payload/
           zip -r MyDownloader-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
