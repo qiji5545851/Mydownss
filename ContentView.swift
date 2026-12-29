@@ -98,6 +98,11 @@ final class Downloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
     }
 
     func pause(_ item: TaskItem) {
+        if item.url.hasPrefix("magnet:") {
+            Task { try? await torrent.pause(jobId: item.id) }
+            update(item.id) { $0.status = "已暂停" }
+            return
+        }
         sessions[item.id]?.cancel(byProducingResumeData: { [weak self] data in
             DispatchQueue.main.async {
                 self?.resumeData[item.id] = data
@@ -108,10 +113,15 @@ final class Downloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
     func resume(_ item: TaskItem) {
         update(item.id) { $0.status = "下载中" }
-        start(item)
+        if item.url.hasPrefix("magnet:") {
+            Task { try? await torrent.resume(jobId: item.id) }
+        } else {
+            start(item)
+        }
     }
 
     func remove(_ item: TaskItem) {
+        if item.url.hasPrefix("magnet:") { Task { try? await torrent.cancel(jobId: item.id) } }
         sessions[item.id]?.cancel()
         tasks.removeAll { $0.id == item.id }
     }
