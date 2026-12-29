@@ -956,7 +956,7 @@ struct MagnetSearchTabView: View {
         NavigationStack {
             VStack(spacing: 12) {
                 HStack {
-                    TextField("输入番号或文字搜索磁力", text: $query)
+                    TextField("输入番号/文字，或粘贴115/PikPak链接", text: $query)
                         .textFieldStyle(.roundedBorder).autocapitalization(.none)
                         .onSubmit { search() }
                     Button("搜索") { search() }.buttonStyle(.borderedProminent).tint(brandBlue).disabled(searching)
@@ -980,7 +980,16 @@ struct MagnetSearchTabView: View {
         }
     }
     func search() {
-        let q = query.trimmingCharacters(in: .whitespaces)
+        var q = query.trimmingCharacters(in: .whitespaces)
+        // 115 / PikPak 分享链接：提取文件名/提取码关键词后按名称搜磁力
+        if q.contains("115.com") || q.contains("115cdn") || q.contains("pikpak") || q.contains("mypikpak") {
+            if let u = URL(string: q) {
+                let name = u.lastPathComponent.removingPercentEncoding ?? ""
+                let code = URLComponents(url: u, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "password" || $0.name == "code" })?.value ?? ""
+                q = [name, code].filter { !$0.isEmpty && $0.count > 2 }.joined(separator: " ")
+                status = "已识别云盘链接，按文件名搜索磁力…"
+            }
+        }
         guard !q.isEmpty, let enc = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
               let u = URL(string: "https://apibay.org/q.php?q=\(enc)&cat=0") else { return }
         searching = true; status = "搜索中…"
