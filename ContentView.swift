@@ -1,5 +1,8 @@
 import SwiftUI
 import AVKit
+import WebKit
+import UserNotifications
+import PhotosUI
 import LibtorrentSDK
 
 // MARK: - 模型
@@ -15,6 +18,7 @@ struct TaskItem: Identifiable {
     var totalBytes: Int64 = 0
     var doneBytes: Int64 = 0
     var fileURL: URL? = nil
+    var magnetFiles: [LibtorrentFileInfo] = []
     var isMagnet: Bool { url.hasPrefix("magnet:") }
     var isVideo: Bool {
         ["mp4", "mov", "m4v", "mkv", "avi", "webm"].contains((name as NSString).pathExtension.lowercased())
@@ -62,21 +66,154 @@ final class Downloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
         var magnet = rawMagnet
         if !magnet.contains("tr=") {
             let trackers = [
-                "udp://tracker.opentrackr.org:1337/announce", "udp://open.stealth.si:80/announce",
-                "udp://tracker.torrent.eu.org:451/announce", "udp://exodus.desync.com:6969/announce",
-                "udp://tracker.moeking.me:6969/announce", "udp://tracker.openbittorrent.com:6969/announce",
-                "udp://opentracker.i2p.rocks:6969/announce", "udp://tracker.dler.org:6969/announce",
-                "udp://tracker.bitsearch.to:1337/announce", "udp://tracker.renfei.net:8080/announce",
-                "https://tracker.tamersunion.org:443/announce", "udp://tracker2.dler.org:80/announce",
-                "udp://open.demonii.com:1337/announce", "udp://tracker.publictracker.xyz:6969/announce",
-                "udp://tracker.leechers-paradise.org:6969/announce", "udp://tracker.srv00.com:6969/announce",
-                "udp://tracker.gmi.gd:6969/announce", "udp://open.tracker.cl:1337/announce",
-                "udp://tracker.fnix.net:6969/announce", "udp://tracker.0x7c0.com:6969/announce",
-                "udp://tracker.skyts.net:6969/announce", "udp://tracker.privateseedbox.xyz:6969/announce",
-                "udp://tracker.filemail.com:6969/announce", "udp://tracker.tryhackx.org:6969/announce",
-                "udp://tracker1.bt.moack.co.kr:80/announce", "udp://tracker.bitcoinindia.com:6969/announce",
-                "udp://tracker.almondcloud.com:6969/announce", "udp://tracker.foreverpirates.co:6969/announce",
-                "udp://tracker.cloudit.top:6969/announce", "udp://tracker.duks.party:6969/announce"
+                "http://004430.xyz:80/announce",
+                "http://1337.abcvg.info:80/announce",
+                "http://207.241.226.111:6969/announce",
+                "http://207.241.231.226:6969/announce",
+                "http://bt1.archive.org:6969/announce",
+                "http://bt2.archive.org:6969/announce",
+                "http://nyaa.tracker.wf:7777/announce",
+                "http://open.tracker.cl:1337/announce",
+                "http://opentracker.lain.moscow:6969/announce",
+                "http://retracker01-msk-virt.corbina.net:80/announce",
+                "http://static.nyap2p.com:8080/announce",
+                "http://t.overflow.biz:6969/announce",
+                "http://torrentsmd.com:8080/announce",
+                "http://tr.highstar.shop:80/announce",
+                "http://tr.nyacat.pw:80/announce",
+                "http://tracker.23794.top:6969/announce",
+                "http://tracker.2550505.my:80/announce",
+                "http://tracker.bittor.pw:1337/announce",
+                "http://tracker.dler.com:6969/announce",
+                "http://tracker.dler.org:6969/announce",
+                "http://tracker.edkj.club:6969/announce",
+                "http://tracker.internetwarriors.net:1337/announce",
+                "http://tracker.mywaifu.best:6969/announce",
+                "http://tracker.okade.pro:1337/announce",
+                "http://tracker.opentrackr.org:1337/announce",
+                "http://tracker.qu.ax:6969/announce",
+                "http://tracker.renfei.net:8080/announce",
+                "http://tracker.zhuqiy.dgj055.icu:80/announce",
+                "http://tracker1.itzmx.com:8080/announce",
+                "http://tracker2.dler.org:80/announce",
+                "http://tracker2.itzmx.com:6961/announce",
+                "http://www.wareztorrent.com:80/announce",
+                "https://004430.xyz:443/announce",
+                "https://1.tracker.eu.org:443/announce",
+                "https://1337.abcvg.info:443/announce",
+                "https://ht.therarbg.to:443/announce",
+                "https://open.ftorrent.com:443/announce",
+                "https://t.213891.xyz:443/announce",
+                "https://t1.hloli.org:443/announce",
+                "https://tr.abiir.top:443/announce",
+                "https://tr.abir.ga:443/announce",
+                "https://tr.nyacat.pw:443/announce",
+                "https://track3r.site:443/announce",
+                "https://tracker.7471.top:443/announce",
+                "https://tracker.aburaya.live:443/announce",
+                "https://tracker.augrains.com:443/announce",
+                "https://tracker.foreverpirates.co:443/announce",
+                "https://tracker.gcrenwp.top:443/announce",
+                "https://tracker.jdx3.org:443/announce",
+                "https://tracker.kuroy.me:443/announce",
+                "https://tracker.nekomi.cn:443/announce",
+                "https://tracker.pmman.tech:443/announce",
+                "https://tracker.qingwapt.org:443/announce",
+                "https://tracker.vectahosting.eu:443/announce",
+                "https://tracker.yume-hatsuyuki.moe:443/announce",
+                "https://tracker.zhuqiy.com:443/announce",
+                "https://tracker1.520.jp:443/announce",
+                "udp://52.58.128.163:6969/announce",
+                "udp://93.158.213.92:6969/announce",
+                "udp://[2a03:7220:8083:cd00::1]:451/announce",
+                "udp://[2a04:ac00:1:3dd8::1:2710]:2710/announce",
+                "udp://admin.52ywp.com:6969/announce",
+                "udp://announce.augrains.com:6969/announce",
+                "udp://archive.torrentonline.cc:42069/announce",
+                "udp://bittorrent-tracker.e-n-c-r-y-p-t.net:1337/announce",
+                "udp://discover.curiousfacts.blog:6969/announce",
+                "udp://edgev.duckdns.org:6969/announce",
+                "udp://evan.im:6969/announce",
+                "udp://exodus.desync.com:6969/announce",
+                "udp://explodie.org:6969/announce",
+                "udp://hidden.torrentonline.cc:42069/announce",
+                "udp://ipv4announce.sktorrent.eu:6969/announce",
+                "udp://kolankoalastree.newtrackon.co.nz:1337/announce",
+                "udp://mail.segso.net:6969/announce",
+                "udp://martin-gebhardt.eu:25/announce",
+                "udp://ns575949.ip-51-222-82.net:6969/announce",
+                "udp://open.demonii.com:1337/announce",
+                "udp://open.ftorrent.com:443/announce",
+                "udp://open.stealth.si:80/announce",
+                "udp://open.tracker.cl:1337/announce",
+                "udp://open.tracker.ink:6969/announce",
+                "udp://opentor.org:2710/announce",
+                "udp://opentracker.lain.moscow:6969/announce",
+                "udp://opentracker2.lain.moscow:6969/announce",
+                "udp://p4p.arenabg.com:1337/announce",
+                "udp://retracker.hotplug.ru:2710/announce",
+                "udp://retracker01-msk-virt.corbina.net:80/announce",
+                "udp://seedpeer.net:6969/announce",
+                "udp://stairs.lat:6969/announce",
+                "udp://su-data.com:6969/announce",
+                "udp://t.overflow.biz:6969/announce",
+                "udp://t1.itrus.su:1212/announce",
+                "udp://t1.torrentstream.org:2710/announce",
+                "udp://t2.itrus.su:1212/announce",
+                "udp://tr.btube3.com:2010/announce",
+                "udp://tr3.ysagin.top:2715/announce",
+                "udp://tr4ck3r.duckdns.org:6969/announce",
+                "udp://tracker-udp.gbitt.info:80/announce",
+                "udp://tracker.2550505.my:6969/announce",
+                "udp://tracker.bittor.pw:1337/announce",
+                "udp://tracker.bluefrog.pw:2710/announce",
+                "udp://tracker.bunk.im:6969/announce",
+                "udp://tracker.cn.nyaa.net:6969/announce",
+                "udp://tracker.corpscorp.online:80/announce",
+                "udp://tracker.cyberia.is:6969/announce",
+                "udp://tracker.dler.com:6969/announce",
+                "udp://tracker.dler.org:6969/announce",
+                "udp://tracker.ducks.party:1984/announce",
+                "udp://tracker.edkj.club:6969/announce",
+                "udp://tracker.evergarden.uk:1914/announce",
+                "udp://tracker.fastpeer.top:6969/announce",
+                "udp://tracker.filemail.com:6969/announce",
+                "udp://tracker.fnix.net:6969/announce",
+                "udp://tracker.gmi.gd:6969/announce",
+                "udp://tracker.ilibr.org:6969/announce",
+                "udp://tracker.ixuexi.click:6969/announce",
+                "udp://tracker.kagami.blog:810/announce",
+                "udp://tracker.nyaa.net:6969/announce",
+                "udp://tracker.nyaa.vc:6969/announce",
+                "udp://tracker.okade.pro:1337/announce",
+                "udp://tracker.openface.co:6969/announce",
+                "udp://tracker.opentrackr.com:6969/announce",
+                "udp://tracker.opentrackr.org:1337/announce",
+                "udp://tracker.peerfect.org:6969/announce",
+                "udp://tracker.playground.ru:6969/announce",
+                "udp://tracker.qu.ax:6969/announce",
+                "udp://tracker.skynetcloud.site:6969/announce",
+                "udp://tracker.skyts.net:6969/announce",
+                "udp://tracker.startwork.cv:1337/announce",
+                "udp://tracker.t-rb.org:6969/announce",
+                "udp://tracker.theoks.net:6969/announce",
+                "udp://tracker.torrent.eu.org:451/announce",
+                "udp://tracker.torrents.observer:80/announce",
+                "udp://tracker.transfur.org:6969/announce",
+                "udp://tracker.tryhackx.org:6969/announce",
+                "udp://tracker.wildkat.net:6969/announce",
+                "udp://tracker.willy.pro:6969/announce",
+                "udp://tracker1.itzmx.com:8080/announce",
+                "udp://tracker2.dler.org:80/announce",
+                "udp://tracker2.itzmx.com:6961/announce",
+                "udp://tracker3.itzmx.com:6961/announce",
+                "udp://tracker4.itzmx.com:2710/announce",
+                "udp://whybother.torrentonline.cc:42069/announce",
+                "wss://open.ftorrent.com:443",
+                "wss://tracker.openwebtorrent.com:443",
+                "wss://tracker.openwebtorrent.com:443/announce",
+                "wss://tracker.webtorrent.dev:443",
+                "wss://webtorrent.opentrackr.com:443/announce"
             ]
             for tr in trackers {
                 if let enc = tr.addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
@@ -101,8 +238,9 @@ final class Downloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
                             $0.progress = min(1, max(0, (pr.percentComplete ?? 0) > 1 ? (pr.percentComplete ?? 0) / 100 : (pr.percentComplete ?? 0)))
                             $0.speed = pr.bytesPerSecond ?? 0
                             $0.peers = pr.peerCount ?? 0
-                            $0.doneBytes = Int64(pr.bytesCompleted ?? 0)
+                            $0.doneBytes = pr.bytesCompleted
                             $0.totalBytes = Int64(pr.totalBytes ?? 0)
+                            if !pr.files.isEmpty { $0.magnetFiles = pr.files }
                             $0.status = $0.progress >= 1 ? "已完成" : (pr.status.isEmpty ? "下载中" : pr.status)
                             if $0.progress >= 1 { $0.speed = 0; $0.fileURL = docs.appendingPathComponent($0.name) }
                         }
@@ -115,7 +253,7 @@ final class Downloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
         }
         Task { [weak self] in
             while true {
-                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
                 guard let self else { return }
                 let alive = await MainActor.run { self.tasks.contains { $0.id == id && $0.progress < 1 } }
                 if !alive { return }
@@ -225,20 +363,37 @@ struct ContentView: View {
     @State var tab = 0
     @State var showAdd = false
     @State var playURL: URL? = nil
+    @State var pendingDeleteTask: TaskItem? = nil
+    @State var pendingDeleteFile: URL? = nil
+    @State var previewTask: TaskItem? = nil
+    @State var filter = 0
+    @State var searchText = ""
 
     var body: some View {
         TabView(selection: $tab) {
             downloadTab.tabItem { Label("下载", systemImage: "arrow.down.circle.fill") }.tag(0)
             filesTab.tabItem { Label("文件", systemImage: "folder.fill") }.tag(1)
             playTab.tabItem { Label("在线播放", systemImage: "play.rectangle.fill") }.tag(2)
+            WebTabView(dl: dl).tabItem { Label("浏览器", systemImage: "safari.fill") }.tag(3)
+            WatchTabView(dl: dl).tabItem { Label("关注", systemImage: "bell.fill") }.tag(4)
+            ImageSearchTabView().tabItem { Label("识图", systemImage: "camera.viewfinder") }.tag(5)
         }
         .tint(brandBlue)
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showAdd) { AddSheet(dl: dl) }
+        .sheet(item: $previewTask) { t in MagnetFilesView(task: t, dl: dl, playURL: $playURL) }
         .sheet(item: Binding(get: { playURL.map { PlayItem(url: $0) } }, set: { playURL = $0?.url })) { item in
             PlayerView(url: item.url)
         }
         .onAppear { dl.refreshFiles() }
+        .confirmationDialog("删除这个任务？", isPresented: Binding(get: { pendingDeleteTask != nil }, set: { if !$0 { pendingDeleteTask = nil } }), titleVisibility: .visible) {
+            Button("确认删除", role: .destructive) { if let t = pendingDeleteTask { dl.remove(t) }; pendingDeleteTask = nil }
+            Button("取消", role: .cancel) { pendingDeleteTask = nil }
+        } message: { Text(pendingDeleteTask?.name ?? "") }
+        .confirmationDialog("删除这个文件？删除后无法恢复", isPresented: Binding(get: { pendingDeleteFile != nil }, set: { if !$0 { pendingDeleteFile = nil } }), titleVisibility: .visible) {
+            Button("确认删除", role: .destructive) { if let f = pendingDeleteFile { dl.deleteFile(f) }; pendingDeleteFile = nil }
+            Button("取消", role: .cancel) { pendingDeleteFile = nil }
+        } message: { Text(pendingDeleteFile?.lastPathComponent ?? "") }
     }
 
     var downloadTab: some View {
@@ -246,15 +401,37 @@ struct ContentView: View {
             ZStack(alignment: .bottomTrailing) {
                 bgDark.ignoresSafeArea()
                 VStack(spacing: 0) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(fmtSpeed(dl.totalSpeed)).font(.system(size: 30, weight: .bold, design: .rounded))
-                            Text("当前总速度 · \(dl.tasks.filter { $0.progress < 1 }.count) 个任务进行中")
-                                .font(.caption).foregroundStyle(.secondary)
+                    VStack(spacing: 12) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "bolt.circle.fill").font(.system(size: 34)).foregroundStyle(.white)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(fmtSpeed(dl.totalSpeed)).font(.system(size: 26, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                                Text("\(dl.tasks.filter { $0.progress < 1 }.count) 个任务下载中").font(.caption).foregroundStyle(.white.opacity(0.85))
+                            }
+                            Spacer()
                         }
-                        Spacer()
-                        Image(systemName: "bolt.fill").font(.title).foregroundStyle(brandBlue)
-                    }.padding()
+                        HStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                            TextField("搜索任务，或粘贴链接新建下载", text: $searchText)
+                                .autocapitalization(.none)
+                                .onSubmit { if searchText.hasPrefix("magnet:") || searchText.hasPrefix("http") { dl.add(searchText); searchText = "" } }
+                        }
+                        .padding(10).background(Color.white.opacity(0.95)).clipShape(RoundedRectangle(cornerRadius: 10))
+                        HStack(spacing: 8) {
+                            ForEach(["全部", "下载中", "已完成"], id: \.self) { name in
+                                let idx = ["全部", "下载中", "已完成"].firstIndex(of: name) ?? 0
+                                Button(name) { filter = idx }
+                                    .font(.subheadline.bold())
+                                    .padding(.horizontal, 16).padding(.vertical, 7)
+                                    .background(filter == idx ? Color.white : Color.white.opacity(0.25))
+                                    .foregroundStyle(filter == idx ? brandBlue : .white)
+                                    .clipShape(Capsule())
+                            }
+                            Spacer()
+                        }
+                    }
+                    .padding()
+                    .background(LinearGradient(colors: [brandBlue, Color(red: 0.05, green: 0.30, blue: 0.85)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     if dl.tasks.isEmpty {
                         Spacer()
                         Image(systemName: "arrow.down.to.line.circle").font(.system(size: 56)).foregroundStyle(.secondary)
@@ -264,7 +441,7 @@ struct ContentView: View {
                     } else {
                         ScrollView {
                             LazyVStack(spacing: 12) {
-                                ForEach(dl.tasks) { t in taskCard(t) }
+                                ForEach(dl.tasks.filter { (filter == 0 || (filter == 1 && $0.progress < 1) || (filter == 2 && $0.progress >= 1)) && (searchText.isEmpty || $0.name.localizedCaseInsensitiveContains(searchText) || searchText.hasPrefix("http") || searchText.hasPrefix("magnet:")) }) { t in taskCard(t) }
                             }.padding()
                         }
                     }
@@ -276,6 +453,14 @@ struct ContentView: View {
                 }.padding(22)
             }
             .navigationTitle("我的下载器")
+            .toolbar {
+                Menu {
+                    Button { showAdd = true } label: { Label("输入下载链接", systemImage: "link") }
+                    Button { tab = 2 } label: { Label("输入播放链接", systemImage: "play.rectangle") }
+                    Button { dl.refreshFiles(); tab = 1 } label: { Label("查看文件", systemImage: "folder") }
+                    Button { tab = 3 } label: { Label("打开浏览器", systemImage: "safari") }
+                } label: { Image(systemName: "line.3.horizontal") }
+            }
         }
     }
 
@@ -313,9 +498,10 @@ struct ContentView: View {
                 if !t.isMagnet && t.isVideo && t.progress < 1 {
                     Button { if let u = URL(string: t.url) { playURL = u } } label: { Label("边下边播", systemImage: "play.rectangle") }
                 }
+                if t.isMagnet && !t.magnetFiles.isEmpty { Button { previewTask = t } label: { Label("文件预览", systemImage: "list.bullet.rectangle") } }
                 if let f = t.fileURL { ShareLink(item: f) { Label("分享", systemImage: "square.and.arrow.up") } }
                 Spacer()
-                Button(role: .destructive) { dl.remove(t) } label: { Label("删除", systemImage: "trash") }
+                Button(role: .destructive) { pendingDeleteTask = t } label: { Label("删除", systemImage: "trash") }
             }.font(.caption)
         }
         .padding(14)
@@ -346,7 +532,7 @@ struct ContentView: View {
                             }
                             .listRowBackground(cardDark)
                             .swipeActions {
-                                Button(role: .destructive) { dl.deleteFile(f) } label: { Label("删除", systemImage: "trash") }
+                                Button(role: .destructive) { pendingDeleteFile = f } label: { Label("删除", systemImage: "trash") }
                             }
                         }
                     }.scrollContentBackground(.hidden)
@@ -438,5 +624,313 @@ struct PlayerView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button("关闭") { dismiss() } }
         }
+    }
+}
+
+struct MagnetFilesView: View {
+    let task: TaskItem
+    @ObservedObject var dl: Downloader
+    @Binding var playURL: URL?
+    @Environment(\.dismiss) var dismiss
+    @State var pendingDelete: LibtorrentFileInfo? = nil
+    var liveTask: TaskItem { dl.tasks.first(where: { $0.id == task.id }) ?? task }
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(liveTask.magnetFiles) { f in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 10) {
+                            if let u = f.localFileURL, ["jpg","jpeg","png","webp","gif"].contains(u.pathExtension.lowercased()),
+                               let img = UIImage(contentsOfFile: u.path) {
+                                Image(uiImage: img).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 8))
+                            } else {
+                                Image(systemName: ["mp4","mov","m4v","mkv"].contains((f.path as NSString).pathExtension.lowercased()) ? "film.fill" : "doc.fill")
+                                    .foregroundStyle(brandBlue).frame(width: 56, height: 56)
+                            }
+                            Text((f.path as NSString).lastPathComponent).lineLimit(2)
+                        }
+                        ProgressView(value: min(1, max(0, (f.percentComplete ?? 0) > 1 ? (f.percentComplete ?? 0) / 100 : (f.percentComplete ?? 0))))
+                        HStack {
+                            Text("\(fmtBytes(f.bytesCompleted)) / \(fmtBytes(f.sizeBytes ?? 0))").font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            if let u = f.localFileURL, ["mp4","mov","m4v"].contains(u.pathExtension.lowercased()) {
+                                Button { playURL = u; dismiss() } label: { Label("播放", systemImage: "play.circle.fill") }.font(.caption)
+                            }
+                            Button(role: .destructive) { pendingDelete = f } label: { Label("删除此文件", systemImage: "trash") }.font(.caption)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("磁力内文件 (\(liveTask.magnetFiles.count))")
+            .toolbar { Button("关闭") { dismiss() } }
+            .confirmationDialog("删除这个文件？", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), titleVisibility: .visible) {
+                Button("确认删除", role: .destructive) {
+                    if let f = pendingDelete, let u = f.localFileURL { dl.deleteFile(u) }
+                    pendingDelete = nil
+                }
+                Button("取消", role: .cancel) { pendingDelete = nil }
+            } message: { Text("任务还在下载时，删掉的文件可能会被重新下回来；想彻底不要，先暂停或删除整个任务。") }
+        }
+    }
+}
+
+struct WebTabView: View {
+    @ObservedObject var dl: Downloader
+    @State var address = "https://www.baidu.com"
+    @State var loadURL: URL? = URL(string: "https://www.baidu.com")
+    @State var notice = ""
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    TextField("输入网址，如 example.com", text: $address)
+                        .autocapitalization(.none).keyboardType(.URL)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { go() }
+                    Button("前往") { go() }.buttonStyle(.borderedProminent).tint(brandBlue)
+                }.padding(10)
+                if !notice.isEmpty {
+                    Text(notice).font(.caption).foregroundStyle(.green).padding(.bottom, 6)
+                }
+                WebView(url: $loadURL) { link in
+                    dl.add(link)
+                    notice = "已加入下载：\(link.prefix(60))…"
+                }
+            }
+            .navigationTitle("浏览器")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+    func go() {
+        var a = address.trimmingCharacters(in: .whitespaces)
+        if a.hasPrefix("magnet:") { dl.add(a); notice = "磁力已加入下载"; return }
+        if !a.hasPrefix("http://") && !a.hasPrefix("https://") { a = "https://" + a }
+        loadURL = URL(string: a)
+    }
+}
+
+struct WebView: UIViewRepresentable {
+    @Binding var url: URL?
+    var onDownloadLink: (String) -> Void
+    func makeCoordinator() -> Coordinator { Coordinator(onDownloadLink: onDownloadLink) }
+    func makeUIView(context: Context) -> WKWebView {
+        let wv = WKWebView()
+        wv.navigationDelegate = context.coordinator
+        if let u = url { wv.load(URLRequest(url: u)) }
+        return wv
+    }
+    func updateUIView(_ wv: WKWebView, context: Context) {
+        if let u = url, wv.url != u { wv.load(URLRequest(url: u)) }
+    }
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        let onDownloadLink: (String) -> Void
+        init(onDownloadLink: @escaping (String) -> Void) { self.onDownloadLink = onDownloadLink }
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            if let u = navigationAction.request.url {
+                let ext = u.pathExtension.lowercased()
+                if u.scheme == "magnet" || ["zip","rar","7z","mp4","mkv","mov","avi","mp3","pdf","ipa","apk","dmg","iso","torrent"].contains(ext) {
+                    onDownloadLink(u.absoluteString)
+                    decisionHandler(.cancel)
+                    return
+                }
+            }
+            decisionHandler(.allow)
+        }
+    }
+}
+
+struct WatchItem: Identifiable, Codable {
+    var id = UUID()
+    var code: String
+    var site: String
+    var found: Bool = false
+    var magnet: String = ""
+    var lastCheck: String = "未检查"
+}
+
+struct WatchTabView: View {
+    @ObservedObject var dl: Downloader
+    @State var items: [WatchItem] = []
+    @State var code = ""
+    @State var site = "https://ltxlib.dpdns.org"
+    @State var checking = false
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                HStack {
+                    TextField("输入番号，如 ABC-123", text: $code).textFieldStyle(.roundedBorder).autocapitalization(.characters)
+                    Button("关注") {
+                        let c = code.trimmingCharacters(in: .whitespaces).uppercased()
+                        guard !c.isEmpty else { return }
+                        items.insert(WatchItem(code: c, site: site), at: 0); code = ""; save()
+                    }.buttonStyle(.borderedProminent).tint(brandBlue)
+                }
+                TextField("站点地址", text: $site).textFieldStyle(.roundedBorder).autocapitalization(.none).font(.caption)
+                Button { checkAll() } label: {
+                    Label(checking ? "检查中…" : "立即检查全部关注", systemImage: "arrow.clockwise")
+                }.buttonStyle(.bordered).disabled(checking || items.isEmpty)
+                List {
+                    ForEach(items) { item in
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(item.code).font(.headline)
+                                Spacer()
+                                Text(item.found ? "已出现" : "未出现")
+                                    .font(.caption.bold()).foregroundStyle(item.found ? .green : .secondary)
+                            }
+                            Text("上次检查：\(item.lastCheck)").font(.caption).foregroundStyle(.secondary)
+                            if item.found && !item.magnet.isEmpty {
+                                HStack(spacing: 14) {
+                                    Button { UIPasteboard.general.string = item.magnet } label: { Label("复制磁力", systemImage: "doc.on.doc") }
+                                    Button { dl.add(item.magnet) } label: { Label("加入下载", systemImage: "arrow.down.circle") }
+                                }.font(.caption)
+                            }
+                        }
+                        .swipeActions { Button(role: .destructive) { items.removeAll { $0.id == item.id }; save() } label: { Label("取消关注", systemImage: "trash") } }
+                    }
+                }
+                Text("检查时会打开站点搜索页查找番号；站点有反爬时可能查不到，可在「浏览器」页手动打开确认。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }.padding()
+            .navigationTitle("番号关注")
+            .onAppear { load(); UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
+        }
+    }
+    func save() { if let d = try? JSONEncoder().encode(items) { UserDefaults.standard.set(d, forKey: "watchItems") } }
+    func load() {
+        if let d = UserDefaults.standard.data(forKey: "watchItems"),
+           let v = try? JSONDecoder().decode([WatchItem].self, from: d) { items = v }
+    }
+    func checkAll() {
+        checking = true
+        Task {
+            for i in items.indices {
+                let item = items[i]
+                let q = item.code.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? item.code
+                let candidates = ["\(item.site)/search?q=\(q)", "\(item.site)/?s=\(q)", "\(item.site)/search/\(q)"]
+                var found = false; var magnet = ""
+                for c in candidates {
+                    guard let u = URL(string: c) else { continue }
+                    var req = URLRequest(url: u); req.timeoutInterval = 15
+                    req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
+                    if let (data, _) = try? await URLSession.shared.data(for: req),
+                       let html = String(data: data, encoding: .utf8),
+                       html.uppercased().contains(item.code) {
+                        found = true
+                        if let r = html.range(of: "magnet:\\?xt=urn:btih:[A-Za-z0-9]+", options: .regularExpression) {
+                            magnet = String(html[r])
+                        }
+                        break
+                    }
+                }
+                let wasFound = item.found
+                await MainActor.run {
+                    items[i].found = found
+                    if !magnet.isEmpty { items[i].magnet = magnet }
+                    let f = DateFormatter(); f.dateFormat = "MM-dd HH:mm"
+                    items[i].lastCheck = f.string(from: Date())
+                    save()
+                    if found && !wasFound {
+                        let content = UNMutableNotificationContent()
+                        content.title = "关注的番号出现了"
+                        content.body = "\(item.code) 已在站点出现，打开下载器可复制磁力"
+                        content.sound = .default
+                        let req = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+                        UNUserNotificationCenter.current().add(req)
+                    }
+                }
+            }
+            await MainActor.run { checking = false }
+        }
+    }
+}
+
+struct ImageSearchTabView: View {
+    @State var imageURL = ""
+    @State var pickerItem: PhotosPickerItem? = nil
+    @State var picked: UIImage? = nil
+    @State var resultURL: URL? = nil
+    @State var status = ""
+    @State var engineResults: [(String, URL)] = []
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 14) {
+                Image(systemName: "camera.viewfinder").font(.system(size: 48)).foregroundStyle(brandBlue)
+                Text("以图识图 / 反向图片搜索").font(.headline)
+                PhotosPicker(selection: $pickerItem, matching: .images) {
+                    Label("从相册选图搜索", systemImage: "photo.on.rectangle")
+                }.buttonStyle(.borderedProminent).tint(brandBlue)
+                if let img = picked {
+                    Image(uiImage: img).resizable().scaledToFit().frame(height: 160).clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+                HStack {
+                    TextField("或粘贴图片链接", text: $imageURL).textFieldStyle(.roundedBorder).autocapitalization(.none)
+                    Button("搜索") { searchByURL() }.buttonStyle(.bordered)
+                }
+                if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
+                ForEach(engineResults, id: \.0) { name, u in
+                    Button { resultURL = u } label: { Label("查看 \(name) 结果", systemImage: "magnifyingglass") }
+                        .buttonStyle(.bordered)
+                }
+                Spacer()
+            }.padding()
+            .navigationTitle("识图")
+            .onChange(of: pickerItem) { _, item in
+                Task {
+                    if let data = try? await item?.loadTransferable(type: Data.self),
+                       let img = UIImage(data: data) {
+                        picked = img
+                        await uploadToLens(data: data)
+                    }
+                }
+            }
+            .sheet(item: Binding(get: { resultURL.map { PlayItem(url: $0) } }, set: { resultURL = $0?.url })) { item in
+                NavigationStack {
+                    WebView(url: .constant(item.url)) { _ in }
+                        .navigationTitle("识图结果").navigationBarTitleDisplayMode(.inline)
+                }
+            }
+        }
+    }
+    func searchByURL() {
+        let u = imageURL.trimmingCharacters(in: .whitespaces)
+        guard !u.isEmpty, let enc = u.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return }
+        engineResults = [
+            ("Google Lens", URL(string: "https://lens.google.com/uploadbyurl?url=\(enc)")!),
+            ("Yandex", URL(string: "https://yandex.com/images/search?rpt=imageview&url=\(enc)")!),
+            ("Bing", URL(string: "https://www.bing.com/images/searchbyimage?imgurl=\(enc)")!)
+        ]
+        resultURL = engineResults.first?.1
+    }
+    func uploadToLens(data: Data) async {
+        engineResults = []
+        status = "正在同时上传 Google / Yandex / Bing 自动寻找…"
+        async let g = upload(data: data, to: "https://lens.google.com/v3/upload", field: "encoded_image")
+        async let y = upload(data: data, to: "https://yandex.com/images/search?rpt=imageview", field: "upfile")
+        async let b = upload(data: data, to: "https://www.bing.com/images/searchbyimage/upload", field: "imgurl")
+        let results = await [("Google Lens", g), ("Yandex", y), ("Bing", b)]
+        engineResults = results.compactMap { name, u in u.map { (name, $0) } }
+        if let first = engineResults.first {
+            status = "已找到 \(engineResults.count) 个引擎结果，自动打开 \(first.0)"
+            resultURL = first.1
+        } else {
+            status = "三个引擎都上传失败，试试粘贴图片链接搜索"
+        }
+    }
+    func upload(data: Data, to urlString: String, field: String) async -> URL? {
+        let boundary = "Boundary-\(UUID().uuidString)"
+        var req = URLRequest(url: URL(string: urlString)!)
+        req.httpMethod = "POST"; req.timeoutInterval = 30
+        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
+        var body = Data()
+        body.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(field)\"; filename=\"image.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".data(using: .utf8)!)
+        body.append(data)
+        body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+        req.httpBody = body
+        guard let (_, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse, http.statusCode < 400 else { return nil }
+        return http.url
     }
 }
