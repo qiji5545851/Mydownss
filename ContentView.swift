@@ -378,6 +378,7 @@ struct ContentView: View {
             WatchTabView(dl: dl).tabItem { Label("关注", systemImage: "bell.fill") }.tag(4)
             ImageSearchTabView().tabItem { Label("识图", systemImage: "camera.viewfinder") }.tag(5)
             MagnetSearchTabView(dl: dl).tabItem { Label("搜磁力", systemImage: "magnifyingglass.circle.fill") }.tag(6)
+            CloudTabView(dl: dl).tabItem { Label("云盘", systemImage: "cloud.fill") }.tag(7)
         }
         .tint(brandBlue)
         .preferredColorScheme(.dark)
@@ -1011,5 +1012,49 @@ struct MagnetSearchTabView: View {
                 await MainActor.run { status = "搜索失败：\(error.localizedDescription)"; searching = false }
             }
         }
+    }
+}
+
+struct CloudTabView: View {
+    @ObservedObject var dl: Downloader
+    @State var link = ""
+    @State var openURL: URL? = nil
+    @State var notice = ""
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                HStack(spacing: 10) {
+                    Button { link = UIPasteboard.general.string ?? link } label: { Label("粘贴链接", systemImage: "doc.on.clipboard") }
+                        .buttonStyle(.bordered)
+                    Button { open(link) } label: { Label("打开并下载", systemImage: "cloud.fill") }
+                        .buttonStyle(.borderedProminent).tint(brandBlue)
+                }
+                TextField("粘贴 115 或 PikPak 分享链接", text: $link)
+                    .textFieldStyle(.roundedBorder).autocapitalization(.none)
+                HStack(spacing: 10) {
+                    Button("115 网盘") { openURL = URL(string: "https://115.com") }.buttonStyle(.bordered)
+                    Button("PikPak") { openURL = URL(string: "https://mypikpak.com") }.buttonStyle(.bordered)
+                }
+                if !notice.isEmpty { Text(notice).font(.caption).foregroundStyle(.green) }
+                if let u = openURL {
+                    WebView(url: .constant(u)) { dlLink in
+                        dl.add(dlLink)
+                        notice = "已加入下载列表"
+                    }
+                } else {
+                    Spacer()
+                    Text("粘贴分享链接打开，在页面里登录你自己的账号后点下载，文件会自动加入下载列表。账号密码只在官网页面输入，本软件不保存。")
+                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Spacer()
+                }
+            }.padding()
+            .navigationTitle("115 / PikPak")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+    func open(_ s: String) {
+        let t = s.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return }
+        openURL = URL(string: t.hasPrefix("http") ? t : "https://" + t)
     }
 }
