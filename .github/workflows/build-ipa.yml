@@ -1,0 +1,21 @@
+name: Build unsigned IPA
+on: [workflow_dispatch, push]
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          mkdir -p Payload/MyDownloader.app
+          xcrun swiftc -sdk "$SDK" -target arm64-apple-ios16.0 \
+            -parse-as-library -O \
+            MyDownloader/MyDownloaderApp.swift MyDownloader/ContentView.swift \
+            -o Payload/MyDownloader.app/MyDownloader
+          cp MyDownloader/Info.plist Payload/MyDownloader.app/
+          zip -r MyDownloader-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyDownloader-unsigned-ipa
+          path: MyDownloader-unsigned.ipa
