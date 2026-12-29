@@ -377,6 +377,7 @@ struct ContentView: View {
             WebTabView(dl: dl).tabItem { Label("浏览器", systemImage: "safari.fill") }.tag(3)
             WatchTabView(dl: dl).tabItem { Label("关注", systemImage: "bell.fill") }.tag(4)
             ImageSearchTabView().tabItem { Label("识图", systemImage: "camera.viewfinder") }.tag(5)
+            MagnetSearchTabView(dl: dl).tabItem { Label("搜磁力", systemImage: "magnifyingglass.circle.fill") }.tag(6)
         }
         .tint(brandBlue)
         .preferredColorScheme(.dark)
@@ -932,5 +933,74 @@ struct ImageSearchTabView: View {
         guard let (_, resp) = try? await URLSession.shared.data(for: req),
               let http = resp as? HTTPURLResponse, http.statusCode < 400 else { return nil }
         return http.url
+    }
+}
+
+struct MagnetResult: Identifiable, Decodable {
+    var id: String
+    var name: String
+    var info_hash: String
+    var seeders: String
+    var leechers: String
+    var size: String
+    var magnet: String { "magnet:?xt=urn:btih:\(info_hash)&dn=\(name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? name)" }
+}
+
+struct MagnetSearchTabView: View {
+    @ObservedObject var dl: Downloader
+    @State var query = ""
+    @State var results: [MagnetResult] = []
+    @State var status = ""
+    @State var searching = false
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                HStack {
+                    TextField("输入番号或文字搜索磁力", text: $query)
+                        .textFieldStyle(.roundedBorder).autocapitalization(.none)
+                        .onSubmit { search() }
+                    Button("搜索") { search() }.buttonStyle(.borderedProminent).tint(brandBlue).disabled(searching)
+                }
+                if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
+                List(results) { r in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(r.name).font(.subheadline).lineLimit(2)
+                        HStack(spacing: 12) {
+                            Text("做种 \(r.seeders)").font(.caption.bold()).foregroundStyle(.green)
+                            Text("下载 \(r.leechers)").font(.caption).foregroundStyle(.secondary)
+                            Text(fmtBytes(Int64(r.size) ?? 0)).font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            Button { UIPasteboard.general.string = r.magnet } label: { Label("复制磁力", systemImage: "doc.on.doc") }.font(.caption)
+                            Button { dl.add(r.magnet) } label: { Label("下载", systemImage: "arrow.down.circle.fill") }.font(.caption)
+                        }
+                    }
+                }
+            }.padding()
+            .navigationTitle("搜磁力")
+        }
+    }
+    func search() {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty, let enc = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+              let u = URL(string: "https://apibay.org/q.php?q=\(enc)&cat=0") else { return }
+        searching = true; status = "搜索中…"
+        Task {
+            do {
+                var req = URLRequest(url: u); req.timeoutInterval = 20
+                req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
+                let (data, _) = try await URLSession.shared.data(for: req)
+                let all = try JSONDecoder().decode([MagnetResult].self, from: data)
+                // 自动筛选：去掉没做种、哈希无效的，按做种数排序
+                let usable = all.filter { (Int($0.seeders) ?? 0) > 0 && $0.info_hash.count >= 32 && $0.id != "0" }
+                    .sorted { (Int($0.seeders) ?? 0) > (Int($1.seeders) ?? 0) }
+                await MainActor.run {
+                    results = usable
+                    status = usable.isEmpty ? "没找到能用的磁力（无做种的已自动过滤）" : "找到 \(usable.count) 条可用磁力，已按做种数排序"
+                    searching = false
+                }
+            } catch {
+                await MainActor.run { status = "搜索失败：\(error.localizedDescription)"; searching = false }
+            }
+        }
     }
 }
