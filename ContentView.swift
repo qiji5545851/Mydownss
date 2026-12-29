@@ -81,6 +81,19 @@ final class Downloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
                 await MainActor.run { self.update(id) { $0.status = "失败：\(error.localizedDescription)" } }
             }
         }
+        // 每 60 秒重新向 tracker 汇报并刷新 peer，帮冷门磁力找源
+        Task { [weak self] in
+            while true {
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+                guard let self else { return }
+                let alive = await MainActor.run {
+                    self.tasks.contains { $0.id == id && $0.progress < 1 }
+                }
+                if !alive { return }
+                try? await torrent.reannounce(jobId: id)
+                try? await torrent.refreshPeers(jobId: id)
+            }
+        }
     }
 
     private func start(_ item: TaskItem) {
