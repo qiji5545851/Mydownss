@@ -1,0 +1,23 @@
+name: MyDownloader
+options:
+  bundleIdPrefix: com.example
+packages:
+  LibtorrentSDK:
+    url: https://github.com/tryAGI/LibtorrentSDK
+    exactVersion: 0.2.14
+targets:
+  MyDownloader:
+    type: application
+    platform: iOS
+    deploymentTarget: "26.1"
+    sources:
+      - path: MyDownloader
+    info:
+      path: MyDownloader/Info.plist
+    dependencies:
+      - package: LibtorrentSDK
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.mydownloader
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGNING_ALLOWED: NO

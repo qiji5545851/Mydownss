@@ -1,4 +1,5 @@
 import SwiftUI
+import LibtorrentSDK
 
 struct TaskItem: Identifiable {
     let id = UUID()
@@ -14,13 +15,45 @@ final class Downloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
     private var sessions: [UUID: URLSessionDownloadTask] = [:]
     private var resumeData: [UUID: Data] = [:]
 
+    private let torrent = LibtorrentSessionFactory.makeDefault()
+
     func add(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.hasPrefix("magnet:") { addMagnet(t); return }
         guard let url = URL(string: t), ["http", "https"].contains(url.scheme ?? "") else { return }
         var item = TaskItem(url: t, name: url.lastPathComponent.isEmpty ? "download" : url.lastPathComponent)
         item.status = "下载中"
         tasks.insert(item, at: 0)
         start(item)
+    }
+
+    private func addMagnet(_ magnet: String) {
+        var item = TaskItem(url: magnet, name: "磁力链接")
+        item.status = "找源中"
+        tasks.insert(item, at: 0)
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let id = item.id
+        Task {
+            do {
+                try await torrent.start(
+                    input: LibtorrentJobInput(jobId: id, magnetUri: magnet, downloadDirectory: docs),
+                    selection: LibtorrentFileSelection(all: true, primaryFileIndex: 0)
+                ) { [weak self] event in
+                    guard case let .progress(pr) = event else { return }
+                    await MainActor.run {
+                        self?.update(id) {
+                            if let n = pr.name, !n.isEmpty { $0.name = n }
+                            $0.progress = (pr.percentComplete ?? 0) / 100
+                            let speed = pr.bytesPerSecond.map { String(format: " %.1f MB/s", $0 / 1048576) } ?? ""
+                            $0.status = pr.status + speed
+                            if $0.progress >= 1 { $0.status = "已完成"; $0.fileURL = docs.appendingPathComponent($0.name) }
+                        }
+                    }
+                }
+            } catch {
+                await MainActor.run { self.update(id) { $0.status = "失败：\(error.localizedDescription)" } }
+            }
+        }
     }
 
     private func start(_ item: TaskItem) {
@@ -94,7 +127,7 @@ struct ContentView: View {
         NavigationStack {
             VStack {
                 HStack {
-                    TextField("粘贴 http/https 直链", text: $input)
+                    TextField("粘贴直链或磁力链接", text: $input)
                         .textFieldStyle(.roundedBorder)
                         .autocapitalization(.none)
                     Button("下载") { dl.add(input); input = "" }
@@ -114,7 +147,7 @@ struct ContentView: View {
                         }.font(.caption)
                     }
                 }
-                Text("文件保存在 App 的文稿目录，可在「文件」App 中查看。磁力链接暂不支持。")
+                Text("文件保存在 App 的文稿目录，可在「文件」App 中查看。磁力速度取决于做种人数。")
                     .font(.footnote).foregroundStyle(.secondary).padding()
             }
             .navigationTitle("我的下载器")
