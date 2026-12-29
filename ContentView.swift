@@ -1020,6 +1020,7 @@ struct CloudTabView: View {
     @State var link = ""
     @State var openURL: URL? = nil
     @State var notice = ""
+    @State var playURL: URL? = nil
     var body: some View {
         NavigationStack {
             VStack(spacing: 12) {
@@ -1039,17 +1040,23 @@ struct CloudTabView: View {
                 if let u = openURL {
                     WebView(url: .constant(u)) { dlLink in
                         dl.add(dlLink)
-                        notice = "已加入下载列表"
+                        notice = "已加入下载列表，完成后保存在本地「文件」页"
+                        if ["mp4","mov","m4v"].contains(URL(string: dlLink)?.pathExtension.lowercased() ?? "") {
+                            playURL = URL(string: dlLink)
+                        }
                     }
                 } else {
                     Spacer()
-                    Text("粘贴分享链接打开，在页面里登录你自己的账号后点下载，文件会自动加入下载列表。账号密码只在官网页面输入，本软件不保存。")
+                    Text("粘贴分享链接打开，在页面里登录你自己的账号后点下载，文件下载到手机本地，保存在「文件」页，可在线播放。账号密码只在官网页面输入，本软件不保存。")
                         .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     Spacer()
                 }
             }.padding()
             .navigationTitle("115 / PikPak")
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(item: Binding(get: { playURL.map { PlayItem(url: $0) } }, set: { playURL = $0?.url })) { item in
+                PlayerView(url: item.url)
+            }
         }
     }
     func open(_ s: String) {
