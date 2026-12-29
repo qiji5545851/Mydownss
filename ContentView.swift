@@ -27,7 +27,33 @@ final class Downloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
         start(item)
     }
 
-    private func addMagnet(_ magnet: String) {
+    private func addMagnet(_ rawMagnet: String) {
+        // 给没有 tracker 的磁力补公共 tracker，提高找源成功率
+        var magnet = rawMagnet
+        if !magnet.contains("tr=") {
+            let trackers = [
+                "udp://tracker.opentrackr.org:1337/announce",
+                "udp://open.stealth.si:80/announce",
+                "udp://tracker.torrent.eu.org:451/announce",
+                "udp://exodus.desync.com:6969/announce",
+                "udp://tracker.moeking.me:6969/announce",
+                "udp://tracker.openbittorrent.com:6969/announce",
+                "udp://opentracker.i2p.rocks:6969/announce",
+                "udp://tracker.dler.org:6969/announce",
+                "udp://tracker.bitsearch.to:1337/announce",
+                "udp://tracker.renfei.net:8080/announce",
+                "https://tracker.tamersunion.org:443/announce",
+                "udp://tracker2.dler.org:80/announce",
+                "udp://open.demonii.com:1337/announce",
+                "udp://tracker.publictracker.xyz:6969/announce",
+                "udp://tracker.leechers-paradise.org:6969/announce"
+            ]
+            for tr in trackers {
+                if let enc = tr.addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
+                    magnet += "&tr=" + enc
+                }
+            }
+        }
         var item = TaskItem(url: magnet, name: "磁力链接")
         item.status = "找源中"
         tasks.insert(item, at: 0)
@@ -43,9 +69,10 @@ final class Downloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
                     await MainActor.run {
                         self?.update(id) {
                             if let n = pr.name, !n.isEmpty { $0.name = n }
-                            $0.progress = (pr.percentComplete ?? 0) / 100
+                            $0.progress = min(1, max(0, (pr.percentComplete ?? 0) > 1 ? (pr.percentComplete ?? 0) / 100 : (pr.percentComplete ?? 0)))
                             let speed = pr.bytesPerSecond.map { String(format: " %.1f MB/s", $0 / 1048576) } ?? ""
-                            $0.status = pr.status + speed
+                            let peers = pr.peerCount.map { " · \($0)个连接" } ?? ""
+                            $0.status = pr.status + peers + speed
                             if $0.progress >= 1 { $0.status = "已完成"; $0.fileURL = docs.appendingPathComponent($0.name) }
                         }
                     }
@@ -130,6 +157,7 @@ struct ContentView: View {
                     TextField("粘贴直链或磁力链接", text: $input)
                         .textFieldStyle(.roundedBorder)
                         .autocapitalization(.none)
+                    Button("粘贴") { if let v = UIPasteboard.general.string { input = v } }
                     Button("下载") { dl.add(input); input = "" }
                         .buttonStyle(.borderedProminent)
                 }.padding()
@@ -138,7 +166,7 @@ struct ContentView: View {
                         Text(t.name).font(.headline).lineLimit(1)
                         ProgressView(value: t.progress)
                         HStack {
-                            Text(t.status).font(.caption).foregroundStyle(.secondary)
+                            Text("\(Int(t.progress * 100))%  \(t.status)").font(.caption).foregroundStyle(.secondary)
                             Spacer()
                             if t.status == "下载中" { Button("暂停") { dl.pause(t) } }
                             if t.status == "已暂停" { Button("继续") { dl.resume(t) } }
