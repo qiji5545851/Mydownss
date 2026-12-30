@@ -538,6 +538,7 @@ struct ContentView: View {
                     Button { if let u = URL(string: t.url) { playURL = u } } label: { Label("边下边播", systemImage: "play.rectangle") }
                 }
                 if t.isMagnet && !t.magnetFiles.isEmpty { Button { previewTask = t } label: { Label("文件预览", systemImage: "list.bullet.rectangle") } }
+                if t.isMagnet { Button { UIPasteboard.general.string = t.url; tab = 4 } label: { Label("云离线", systemImage: "cloud.fill") } }
                 if let f = t.fileURL { ShareLink(item: f) { Label("分享", systemImage: "square.and.arrow.up") } }
                 Spacer()
                 Button(role: .destructive) { pendingDeleteTask = t } label: { Label("删除", systemImage: "trash") }
