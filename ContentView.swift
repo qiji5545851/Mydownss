@@ -421,6 +421,7 @@ struct ContentView: View {
             CloudTabView(dl: dl).tabItem { Label("云盘", systemImage: "cloud.fill") }.tag(4)
         }
         .tint(brandBlue)
+        .dynamicTypeSize(.small)
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showAdd) { AddSheet(dl: dl) }
         .sheet(item: $previewTask) { t in MagnetFilesView(task: t, dl: dl, playURL: $playURL) }
@@ -451,6 +452,7 @@ struct ContentView: View {
                                 Text("\(dl.tasks.filter { $0.progress < 1 }.count) 个任务下载中").font(.caption).foregroundStyle(.white.opacity(0.85))
                             }
                             Spacer()
+                            Button { showAdd = true } label: { Image(systemName: "plus.circle.fill").font(.system(size: 26)).foregroundStyle(.white) }
                         }
                         HStack(spacing: 8) {
                             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -472,7 +474,7 @@ struct ContentView: View {
                             Spacer()
                         }
                     }
-                    .padding()
+                    .padding(.horizontal,12).padding(.vertical,8)
                     .background(LinearGradient(colors: [brandBlue, Color(red: 0.05, green: 0.30, blue: 0.85)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     if dl.tasks.isEmpty {
                         Spacer()
@@ -489,8 +491,9 @@ struct ContentView: View {
                     }
                 }
             }
-            .navigationTitle("我的下载器")
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
             .toolbar {
                 Menu {
                     Button { showAdd = true } label: { Label("输入下载链接", systemImage: "link") }
