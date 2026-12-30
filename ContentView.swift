@@ -4,6 +4,7 @@ import WebKit
 import UserNotifications
 import PhotosUI
 import LibtorrentSDK
+import Speech
 
 // MARK: - 模型
 
@@ -56,10 +57,51 @@ final class Downloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.hasPrefix("magnet:") { addMagnet(t); return }
         guard let url = URL(string: t), ["http", "https"].contains(url.scheme ?? "") else { return }
+        let fileExts = ["mp4","mov","m4v","mkv","avi","webm","mp3","zip","rar","7z","pdf","ipa","apk","dmg","iso","torrent"]
+        if !fileExts.contains(url.pathExtension.lowercased()) {
+            sniffWebVideo(url); return
+        }
         var item = TaskItem(url: t, name: url.lastPathComponent.isEmpty ? "download" : url.lastPathComponent)
         item.status = "下载中"
         tasks.insert(item, at: 0)
         start(item)
+    }
+
+
+    // 网页视频识别：抓页面 HTML，找 mp4/mov/m3u8/webm 直链，找到就下第一个，找不到按原链接下
+    func sniffWebVideo(_ pageURL: URL) {
+        var probe = TaskItem(url: pageURL.absoluteString, name: "识别网页视频中…")
+        probe.status = "扫描页面"
+        tasks.insert(probe, at: 0)
+        let probeId = probe.id
+        Task {
+            var found: String? = nil
+            var req = URLRequest(url: pageURL)
+            req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
+            if let (data, _) = try? await URLSession.shared.data(for: req),
+               let html = String(data: data, encoding: .utf8) {
+                let pattern = #"https?://[^\s"'<>]+\.(?:mp4|mov|m4v|webm|m3u8)(?:\?[^\s"'<>]*)?"#
+                if let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+                   let m = re.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
+                   let r = Range(m.range, in: html) {
+                    found = String(html[r]).replacingOccurrences(of: "\\/", with: "/")
+                }
+            }
+            await MainActor.run {
+                self.tasks.removeAll { $0.id == probeId }
+                if let f = found, let fu = URL(string: f) {
+                    var item = TaskItem(url: f, name: fu.lastPathComponent.isEmpty ? "video.mp4" : fu.lastPathComponent)
+                    item.status = "下载中（网页识别）"
+                    self.tasks.insert(item, at: 0)
+                    self.start(item)
+                } else {
+                    var item = TaskItem(url: pageURL.absoluteString, name: pageURL.lastPathComponent.isEmpty ? "download" : pageURL.lastPathComponent)
+                    item.status = "未识别到视频，按原链接下载"
+                    self.tasks.insert(item, at: 0)
+                    self.start(item)
+                }
+            }
+        }
     }
 
     private func addMagnet(_ rawMagnet: String) {
@@ -613,16 +655,111 @@ struct AddSheet: View {
 
 struct PlayItem: Identifiable { let url: URL; var id: String { url.absoluteString } }
 
+struct SubtitleCue { let start: Double; let end: Double; let text: String }
+
 struct PlayerView: View {
     let url: URL
     @Environment(\.dismiss) var dismiss
+    @State var player: AVPlayer? = nil
+    @State var cues: [SubtitleCue] = []
+    @State var currentText = ""
+    @State var autoText = ""
+    @State var useAuto = false
+    @State var recognizerTask: SFSpeechRecognitionTask? = nil
+
     var body: some View {
         NavigationStack {
-            VideoPlayer(player: AVPlayer(url: url))
-                .ignoresSafeArea(edges: .bottom)
-                .navigationTitle(url.lastPathComponent)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("关闭") { dismiss() } }
+            ZStack(alignment: .bottom) {
+                if let player { VideoPlayer(player: player).ignoresSafeArea(edges: .bottom) }
+                let shown = useAuto ? autoText : currentText
+                if !shown.isEmpty {
+                    Text(shown).font(.headline).foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(Color.black.opacity(0.65)).clipShape(RoundedRectangle(cornerRadius: 8))
+                        .padding(.bottom, 70).padding(.horizontal, 16)
+                }
+            }
+            .navigationTitle(url.lastPathComponent)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(useAuto ? "关自动字幕" : "自动字幕") { toggleAuto() }
+                }
+                ToolbarItem(placement: .topBarTrailing) { Button("关闭") { dismiss() } }
+            }
+            .onAppear { setup() }
+            .onDisappear { recognizerTask?.cancel(); player?.pause() }
+        }
+    }
+
+    func setup() {
+        let pl = AVPlayer(url: url); player = pl; pl.play()
+        loadExternalSubtitle()
+        pl.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { t in
+            let sec = t.seconds
+            currentText = cues.first(where: { sec >= $0.start && sec <= $0.end })?.text ?? ""
+        }
+    }
+
+    // 外挂字幕：找同目录同名 .srt/.ass，解析时间轴
+    func loadExternalSubtitle() {
+        guard url.isFileURL else { return }
+        let base = url.deletingPathExtension()
+        for ext in ["srt", "ass", "vtt"] {
+            let f = base.appendingPathExtension(ext)
+            if let raw = try? String(contentsOf: f, encoding: .utf8) {
+                cues = parseSubtitles(raw); return
+            }
+        }
+    }
+
+    func parseTime(_ s: String) -> Double {
+        let parts = s.replacingOccurrences(of: ",", with: ".").split(separator: ":").map { Double($0) ?? 0 }
+        if parts.count == 3 { return parts[0] * 3600 + parts[1] * 60 + parts[2] }
+        if parts.count == 2 { return parts[0] * 60 + parts[1] }
+        return 0
+    }
+
+    func parseSubtitles(_ raw: String) -> [SubtitleCue] {
+        var out: [SubtitleCue] = []
+        for block in raw.components(separatedBy: "\n\n") {
+            let lines = block.components(separatedBy: "\n").filter { !$0.isEmpty }
+            guard let ti = lines.firstIndex(where: { $0.contains("-->") }) else { continue }
+            let times = lines[ti].components(separatedBy: "-->")
+            guard times.count == 2 else { continue }
+            let text = lines[(ti + 1)...].joined(separator: " ")
+                .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+            if !text.isEmpty {
+                out.append(SubtitleCue(start: parseTime(times[0].trimmingCharacters(in: .whitespaces)),
+                                       end: parseTime(times[1].trimmingCharacters(in: .whitespaces)), text: text))
+            }
+        }
+        return out
+    }
+
+    // 中文语音自动字幕：iPhone 本地语音识别
+    func toggleAuto() {
+        if useAuto { useAuto = false; recognizerTask?.cancel(); return }
+        guard url.isFileURL else { autoText = "在线视频暂不支持自动字幕，下载后可用"; useAuto = true; return }
+        SFSpeechRecognizer.requestAuthorization { status in
+            DispatchQueue.main.async {
+                guard status == .authorized, let rec = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")), rec.isAvailable else {
+                    autoText = "语音识别未授权或不可用"; useAuto = true; return
+                }
+                useAuto = true; autoText = "识别中…"
+                let req = SFSpeechURLRecognitionRequest(url: url)
+                req.shouldReportPartialResults = true
+                if rec.supportsOnDeviceRecognition { req.requiresOnDeviceRecognition = true }
+                recognizerTask = rec.recognitionTask(with: req) { result, _ in
+                    if let r = result {
+                        DispatchQueue.main.async {
+                            let segs = r.bestTranscription.segments
+                            autoText = segs.suffix(12).map { $0.substring }.joined()
+                        }
+                    }
+                }
+            }
         }
     }
 }
