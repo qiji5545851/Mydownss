@@ -361,6 +361,7 @@ let cardDark = Color(red: 0.11, green: 0.14, blue: 0.21)
 struct ContentView: View {
     @StateObject var dl = Downloader()
     @State var tab = 0
+    @State var discover = 0
     @State var showAdd = false
     @State var playURL: URL? = nil
     @State var pendingDeleteTask: TaskItem? = nil
@@ -374,11 +375,8 @@ struct ContentView: View {
             downloadTab.tabItem { Label("下载", systemImage: "arrow.down.circle.fill") }.tag(0)
             filesTab.tabItem { Label("文件", systemImage: "folder.fill") }.tag(1)
             playTab.tabItem { Label("在线播放", systemImage: "play.rectangle.fill") }.tag(2)
-            WebTabView(dl: dl).tabItem { Label("浏览器", systemImage: "safari.fill") }.tag(3)
-            WatchTabView(dl: dl).tabItem { Label("关注", systemImage: "bell.fill") }.tag(4)
-            ImageSearchTabView().tabItem { Label("识图", systemImage: "camera.viewfinder") }.tag(5)
-            MagnetSearchTabView(dl: dl).tabItem { Label("搜磁力", systemImage: "magnifyingglass.circle.fill") }.tag(6)
-            CloudTabView(dl: dl).tabItem { Label("云盘", systemImage: "cloud.fill") }.tag(7)
+            DiscoverTabView(dl: dl, segment: $discover).tabItem { Label("发现", systemImage: "safari.fill") }.tag(3)
+            CloudTabView(dl: dl).tabItem { Label("云盘", systemImage: "cloud.fill") }.tag(4)
         }
         .tint(brandBlue)
         .preferredColorScheme(.dark)
@@ -405,9 +403,9 @@ struct ContentView: View {
                 VStack(spacing: 0) {
                     VStack(spacing: 12) {
                         HStack(spacing: 10) {
-                            Image(systemName: "bolt.circle.fill").font(.system(size: 34)).foregroundStyle(.white)
+                            Image(systemName: "bolt.circle.fill").font(.system(size: 22)).foregroundStyle(.white)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(fmtSpeed(dl.totalSpeed)).font(.system(size: 26, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                                Text(fmtSpeed(dl.totalSpeed)).font(.system(size: 18, weight: .bold, design: .rounded)).foregroundStyle(.white)
                                 Text("\(dl.tasks.filter { $0.progress < 1 }.count) 个任务下载中").font(.caption).foregroundStyle(.white.opacity(0.85))
                             }
                             Spacer()
@@ -442,7 +440,7 @@ struct ContentView: View {
                         Spacer()
                     } else {
                         ScrollView {
-                            LazyVStack(spacing: 12) {
+                            LazyVStack(spacing: 6) {
                                 ForEach(dl.tasks.filter { (filter == 0 || (filter == 1 && $0.progress < 1) || (filter == 2 && $0.progress >= 1)) && (searchText.isEmpty || $0.name.localizedCaseInsensitiveContains(searchText) || searchText.hasPrefix("http") || searchText.hasPrefix("magnet:")) }) { t in taskCard(t) }
                             }.padding()
                         }
@@ -460,20 +458,20 @@ struct ContentView: View {
                     Button { showAdd = true } label: { Label("输入下载链接", systemImage: "link") }
                     Button { tab = 2 } label: { Label("输入播放链接", systemImage: "play.rectangle") }
                     Button { dl.refreshFiles(); tab = 1 } label: { Label("查看文件", systemImage: "folder") }
-                    Button { tab = 3 } label: { Label("打开浏览器", systemImage: "safari") }
+                    Button { discover = 1; tab = 3 } label: { Label("打开浏览器", systemImage: "safari") }
                 } label: { Image(systemName: "line.3.horizontal") }
             }
         }
     }
 
     func taskCard(_ t: TaskItem) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 10) {
                 Image(systemName: t.isVideo ? "film.fill" : (t.isMagnet ? "magnet" : "doc.fill"))
                     .foregroundStyle(brandBlue).font(.title3)
-                Text(t.name).font(.headline).lineLimit(1)
+                Text(t.name).font(.subheadline).lineLimit(1)
                 Spacer()
-                Text("\(Int(t.progress * 100))%").font(.headline).foregroundStyle(brandBlue)
+                Text("\(Int(t.progress * 100))%").font(.subheadline.bold()).foregroundStyle(brandBlue)
             }
             ProgressView(value: t.progress).tint(brandBlue)
             HStack(spacing: 12) {
@@ -487,7 +485,7 @@ struct ContentView: View {
                     Text(fmtSpeed(t.speed)).font(.caption.bold()).foregroundStyle(.green)
                 }
             }
-            HStack(spacing: 16) {
+            HStack(spacing: 12) {
                 if t.progress < 1 && t.status != "已暂停" {
                     Button { dl.pause(t) } label: { Label("暂停", systemImage: "pause.fill") }
                 }
@@ -506,7 +504,7 @@ struct ContentView: View {
                 Button(role: .destructive) { pendingDeleteTask = t } label: { Label("删除", systemImage: "trash") }
             }.font(.caption)
         }
-        .padding(14)
+        .padding(8)
         .background(cardDark)
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
@@ -1063,5 +1061,31 @@ struct CloudTabView: View {
         let t = s.trimmingCharacters(in: .whitespaces)
         guard !t.isEmpty else { return }
         openURL = URL(string: t.hasPrefix("http") ? t : "https://" + t)
+    }
+}
+
+// 「发现」页：把搜磁力/浏览器/关注/识图收进一个页签，底部保持 5 个页签，
+// 避免 iOS 把超出 5 个的页签藏进「更多」。
+struct DiscoverTabView: View {
+    @ObservedObject var dl: Downloader
+    @Binding var segment: Int
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("", selection: $segment) {
+                Text("搜磁力").tag(0)
+                Text("浏览器").tag(1)
+                Text("关注").tag(2)
+                Text("识图").tag(3)
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+            switch segment {
+            case 1: WebTabView(dl: dl)
+            case 2: WatchTabView(dl: dl)
+            case 3: ImageSearchTabView()
+            default: MagnetSearchTabView(dl: dl)
+            }
+        }
     }
 }
