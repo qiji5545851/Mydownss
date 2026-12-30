@@ -283,7 +283,7 @@ final class Downloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
                             $0.doneBytes = pr.bytesCompleted
                             $0.totalBytes = Int64(pr.totalBytes ?? 0)
                             if !pr.files.isEmpty { $0.magnetFiles = pr.files }
-                            $0.status = $0.progress >= 1 ? "已完成" : (pr.status.isEmpty ? "下载中" : pr.status)
+                            $0.status = $0.progress >= 1 ? "已完成" : (pr.peerCount == 0 ? "找源中（暂无连接）" : "下载中")
                             if $0.progress >= 1 { $0.speed = 0; $0.fileURL = docs.appendingPathComponent($0.name) }
                         }
                         if (pr.percentComplete ?? 0) >= 100 { self?.refreshFiles() }
@@ -443,7 +443,7 @@ struct ContentView: View {
             ZStack(alignment: .bottomTrailing) {
                 bgDark.ignoresSafeArea()
                 VStack(spacing: 0) {
-                    VStack(spacing: 12) {
+                    VStack(spacing: 6) {
                         HStack(spacing: 10) {
                             Image(systemName: "bolt.circle.fill").font(.system(size: 22)).foregroundStyle(.white)
                             VStack(alignment: .leading, spacing: 2) {
@@ -458,13 +458,13 @@ struct ContentView: View {
                                 .autocapitalization(.none)
                                 .onSubmit { if searchText.hasPrefix("magnet:") || searchText.hasPrefix("http") { dl.add(searchText); searchText = "" } }
                         }
-                        .padding(10).background(Color.white.opacity(0.95)).clipShape(RoundedRectangle(cornerRadius: 10))
+                        .padding(6).background(Color.white.opacity(0.95)).clipShape(RoundedRectangle(cornerRadius: 10))
                         HStack(spacing: 8) {
                             ForEach(["全部", "下载中", "已完成"], id: \.self) { name in
                                 let idx = ["全部", "下载中", "已完成"].firstIndex(of: name) ?? 0
                                 Button(name) { filter = idx }
-                                    .font(.subheadline.bold())
-                                    .padding(.horizontal, 16).padding(.vertical, 7)
+                                    .font(.caption.bold())
+                                    .padding(.horizontal, 12).padding(.vertical, 4)
                                     .background(filter == idx ? Color.white : Color.white.opacity(0.25))
                                     .foregroundStyle(filter == idx ? brandBlue : .white)
                                     .clipShape(Capsule())
@@ -484,17 +484,13 @@ struct ContentView: View {
                         ScrollView {
                             LazyVStack(spacing: 6) {
                                 ForEach(dl.tasks.filter { (filter == 0 || (filter == 1 && $0.progress < 1) || (filter == 2 && $0.progress >= 1)) && (searchText.isEmpty || $0.name.localizedCaseInsensitiveContains(searchText) || searchText.hasPrefix("http") || searchText.hasPrefix("magnet:")) }) { t in taskCard(t) }
-                            }.padding()
+                            }.padding(8).padding(.bottom, 60)
                         }
                     }
                 }
-                Button { showAdd = true } label: {
-                    Image(systemName: "plus").font(.title2.bold()).foregroundStyle(.white)
-                        .frame(width: 58, height: 58).background(brandBlue).clipShape(Circle())
-                        .shadow(radius: 8)
-                }.padding(22)
             }
             .navigationTitle("我的下载器")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 Menu {
                     Button { showAdd = true } label: { Label("输入下载链接", systemImage: "link") }
@@ -502,6 +498,7 @@ struct ContentView: View {
                     Button { dl.refreshFiles(); tab = 1 } label: { Label("查看文件", systemImage: "folder") }
                     Button { discover = 1; tab = 3 } label: { Label("打开浏览器", systemImage: "safari") }
                 } label: { Image(systemName: "line.3.horizontal") }
+                Button { showAdd = true } label: { Image(systemName: "plus.circle.fill") }
             }
         }
     }
