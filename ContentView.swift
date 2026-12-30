@@ -63,7 +63,15 @@ final class Downloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
         }
     }
     func add(_ text: String) {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.hasPrefix("thunder://") {
+            let b64 = String(t.dropFirst(10))
+            if let data = Data(base64Encoded: b64), var decoded = String(data: data, encoding: .utf8) {
+                if decoded.hasPrefix("AA") { decoded = String(decoded.dropFirst(2)) }
+                if decoded.hasSuffix("ZZ") { decoded = String(decoded.dropLast(2)) }
+                t = decoded
+            }
+        }
         if t.hasPrefix("magnet:") { addMagnet(t); return }
         guard let url = URL(string: t), ["http", "https"].contains(url.scheme ?? "") else { return }
         let fileExts = ["mp4","mov","m4v","mkv","avi","webm","mp3","zip","rar","7z","pdf","ipa","apk","dmg","iso","torrent"]
@@ -281,7 +289,7 @@ final class Downloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
         Task {
             do {
                 try await torrent.start(
-                    input: LibtorrentJobInput(jobId: id, magnetUri: magnet, downloadDirectory: docs),
+                    input: LibtorrentJobInput(jobId: id, magnetUri: magnet, downloadDirectory: docs, rateLimits: LibtorrentRateLimits(downloadBytesPerSecond: nil, uploadBytesPerSecond: 1024 * 1024)),
                     selection: LibtorrentFileSelection(all: true, primaryFileIndex: 0)
                 ) { [weak self] event in
                     guard case let .progress(pr) = event else { return }
@@ -440,6 +448,9 @@ struct ContentView: View {
             PlayerView(url: item.url)
         }
         .onAppear { dl.refreshFiles(); dl.refreshTrackers() }
+        .onChange(of: dl.tasks.filter { $0.progress < 1 }.count) { _, n in
+            if n > 0 { _ = UIApplication.shared.beginBackgroundTask(expirationHandler: nil) }
+        }
         .confirmationDialog("删除这个任务？", isPresented: Binding(get: { pendingDeleteTask != nil }, set: { if !$0 { pendingDeleteTask = nil } }), titleVisibility: .visible) {
             Button("确认删除", role: .destructive) { if let t = pendingDeleteTask { dl.remove(t) }; pendingDeleteTask = nil }
             Button("取消", role: .cancel) { pendingDeleteTask = nil }
@@ -595,6 +606,9 @@ struct ContentView: View {
             .navigationTitle("文件")
             .toolbar { Button("刷新") { dl.refreshFiles() } }
             .onAppear { dl.refreshFiles(); dl.refreshTrackers() }
+        .onChange(of: dl.tasks.filter { $0.progress < 1 }.count) { _, n in
+            if n > 0 { _ = UIApplication.shared.beginBackgroundTask(expirationHandler: nil) }
+        }
         }
     }
 
