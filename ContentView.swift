@@ -53,6 +53,15 @@ final class Downloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
+    func refreshTrackers() {
+        Task {
+            guard let url = URL(string: "https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_best.txt"),
+                  let (data, _) = try? await URLSession.shared.data(from: url),
+                  let text = String(data: data, encoding: .utf8) else { return }
+            let list = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            if list.count > 10 { UserDefaults.standard.set(list, forKey: "cachedTrackers") }
+        }
+    }
     func add(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.hasPrefix("magnet:") { addMagnet(t); return }
@@ -106,7 +115,7 @@ final class Downloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
     private func addMagnet(_ rawMagnet: String) {
         var magnet = rawMagnet
-        if !magnet.contains("tr=") {
+        if true { // 总是追加 tracker（qBittorrent 式）
             let trackers = [
                 "http://004430.xyz:80/announce",
                 "http://1337.abcvg.info:80/announce",
@@ -257,13 +266,15 @@ final class Downloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
                 "wss://tracker.webtorrent.dev:443",
                 "wss://webtorrent.opentrackr.com:443/announce"
             ]
-            for tr in trackers {
+            let cached = UserDefaults.standard.stringArray(forKey: "cachedTrackers") ?? []
+            for tr in Array(Set(trackers + cached)) {
                 if let enc = tr.addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
                     magnet += "&tr=" + enc
                 }
             }
         }
-        var item = TaskItem(url: magnet, name: "磁力链接")
+        let dnName = URLComponents(string: rawMagnet)?.queryItems?.first(where: { $0.name == "dn" })?.value
+        var item = TaskItem(url: magnet, name: (dnName?.isEmpty == false ? dnName! : "磁力链接"))
         item.status = "找源中"
         tasks.insert(item, at: 0)
         let id = item.id; let docs = self.docs
@@ -428,7 +439,7 @@ struct ContentView: View {
         .sheet(item: Binding(get: { playURL.map { PlayItem(url: $0) } }, set: { playURL = $0?.url })) { item in
             PlayerView(url: item.url)
         }
-        .onAppear { dl.refreshFiles() }
+        .onAppear { dl.refreshFiles(); dl.refreshTrackers() }
         .confirmationDialog("删除这个任务？", isPresented: Binding(get: { pendingDeleteTask != nil }, set: { if !$0 { pendingDeleteTask = nil } }), titleVisibility: .visible) {
             Button("确认删除", role: .destructive) { if let t = pendingDeleteTask { dl.remove(t) }; pendingDeleteTask = nil }
             Button("取消", role: .cancel) { pendingDeleteTask = nil }
@@ -583,7 +594,7 @@ struct ContentView: View {
             }
             .navigationTitle("文件")
             .toolbar { Button("刷新") { dl.refreshFiles() } }
-            .onAppear { dl.refreshFiles() }
+            .onAppear { dl.refreshFiles(); dl.refreshTrackers() }
         }
     }
 
